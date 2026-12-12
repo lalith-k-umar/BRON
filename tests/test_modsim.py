@@ -210,3 +210,28 @@ def test_sample_reachable_cpes_prefers_versioned():
     assert picked[:2] == [rows[1], rows[3]]
     assert len(picked) == 3
     assert sample_reachable_cpes(db, n=2) == rows[:2]
+
+
+def test_filter_reachable_capecs_keeps_order_and_drops_empty():
+    from bron_cca.bron_client import filter_reachable_capecs
+
+    assert filter_reachable_capecs(["CAPEC-B", "CAPEC-NONE", "CAPEC-A", "CAPEC-X"], CACHE) == [
+        "CAPEC-B",
+        "CAPEC-A",
+    ]
+
+
+def test_outbreak_ratio_is_memoized():
+    net = _line_network()
+    env = ModSimEnvironment(net, CACHE, SIRModel(horizon=5))
+    first = env.outbreak_ratio(["CAPEC-A", "CAPEC-B"], ["cpe:b"])
+    assert env.outbreak_ratio(["CAPEC-B", "CAPEC-A"], ["cpe:b"]) == first
+    assert len(env._ratio_memo) == 1
+
+
+def test_modsim_search_budget_is_larger_than_paper_defaults():
+    from bron_cca.config import CCA_CONFIG, MODSIM_CONFIG
+
+    assert MODSIM_CONFIG["population_size"] > CCA_CONFIG["population_size"]
+    assert MODSIM_CONFIG["n_generations"] > CCA_CONFIG["n_generations"]
+    assert MODSIM_CONFIG["filter_capec_pool"] is True

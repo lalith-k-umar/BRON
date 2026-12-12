@@ -359,3 +359,7 @@ mean-field SIR model of malware spreading over a host graph. BRON supplies its p
 - **Extending to other malware types**: subclass `CompartmentModel` (e.g. SIS for botnets, SEIR for APT
   dwell time, an Encrypted state for ransomware) and register it in `MODEL_REGISTRY`; `CCA_ENV=<name>`
   selects it.
+- **Attacker pool and search budget**: with `filter_capec_pool`, the attacker pool keeps only CAPECs with a
+  CAPEC -> CWE -> CVE -> CPE path into the sampled network (`filter_reachable_capecs`). SIR runs use
+  `MODSIM_CONFIG["population_size"]` = 30 and `["n_generations"]` = 100; `CCA_CONFIG` keeps the paper's
+  Table 16 values for `CCA_ENV=cvss`. `CCA_POPULATION_SIZE` / `CCA_GENERATIONS` override both.

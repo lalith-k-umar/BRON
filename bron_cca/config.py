@@ -21,6 +21,13 @@ MODSIM_CONFIG = {
     "susceptibility": "max",
     # Prefer CPEs with a concrete version when sampling the network.
     "prefer_versioned_cpes": True,
+    # Attacker pool = only CAPECs with a CAPEC -> CWE -> CVE -> CPE path into the network.
+    "filter_capec_pool": True,
+    # Search budget for mod-sim runs. CCA_CONFIG keeps the paper's Table 16 values
+    # (population 10, 40 generations); these override them when the SIR environment runs.
+    # Env vars CCA_POPULATION_SIZE / CCA_GENERATIONS override both.
+    "population_size": 30,
+    "n_generations": 100,
     "horizon": 20,
     "n_workstations": 16,
     "n_subnets": 3,

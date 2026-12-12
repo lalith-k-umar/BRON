@@ -190,6 +190,14 @@ def build_capec_cache(
     return _build_capec_cache(db, capec_ids)
 
 
+def filter_reachable_capecs(
+    capec_ids: Sequence[str], capec_cache: Dict[str, List[Dict[str, Any]]]
+) -> List[str]:
+    """Keep only CAPECs with at least one CAPEC -> CWE -> CVE -> CPE path into the
+    network (non-empty cache rows), preserving order. Others can never score."""
+    return [capec for capec in capec_ids if capec_cache.get(capec)]
+
+
 def evaluate_attack_cached(
     cache: Dict[str, List[Dict[str, Any]]],
     capec_ids: Sequence[str],

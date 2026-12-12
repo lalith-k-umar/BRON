@@ -37,6 +37,7 @@ class ModSimEnvironment:
         self.model = model if model is not None else SIRModel()
         self.combine = combine
         self._memo: Dict[Tuple[Tuple[str, ...], Tuple[str, ...]], float] = {}
+        self._ratio_memo: Dict[Tuple[Tuple[str, ...], Tuple[str, ...]], float] = {}
 
     def susceptibility(self, capec_ids: Sequence[str], patched_cpes: Sequence[str] = ()) -> np.ndarray:
         return host_susceptibility(
@@ -55,7 +56,11 @@ class ModSimEnvironment:
         beta0, delta = params.get("beta0"), params.get("delta")
         if beta0 is None or delta is None:
             return float("nan")
-        return outbreak_ratio(self.network, self.susceptibility(capec_ids, patched_cpes), beta0, delta)
+        key = (tuple(sorted(set(capec_ids))), tuple(sorted(set(patched_cpes))))
+        if key not in self._ratio_memo:
+            p = self.susceptibility(capec_ids, patched_cpes)
+            self._ratio_memo[key] = outbreak_ratio(self.network, p, beta0, delta)
+        return self._ratio_memo[key]
 
     def generation_metrics(self, attack_actions, defense_actions) -> Dict[str, float]:
         """Mean outbreak ratio over all attacker x defender pairings of a generation."""

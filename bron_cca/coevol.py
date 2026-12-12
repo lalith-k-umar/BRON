@@ -11,6 +11,7 @@ from bron_cca.bron_client import (
     cpe_has_version,
     display_capec_linked_artifacts,
     evaluate_attack_cached,
+    filter_reachable_capecs,
     find_highest_rewarding_capec,
     get_all_capecs,
     get_capec_linked_artifacts,
@@ -70,6 +71,21 @@ capec_cache = build_capec_cache(db, capecs, network_cpes=cpes)
 nonzero = sum(1 for rows in capec_cache.values() if rows)
 print(f"cache ready ({nonzero} CAPECs hit the network)", flush=True)
 
+if MODSIM_CONFIG.get("filter_capec_pool", False):
+    reachable = filter_reachable_capecs(capecs, capec_cache)
+    if len(reachable) >= 3:
+        print(
+            f"attacker pool limited to {len(reachable)} of {len(capecs)} CAPECs "
+            "that reach the network",
+            flush=True,
+        )
+        capecs = reachable
+    else:
+        print(
+            f"only {len(reachable)} CAPECs reach the network; keeping the full pool",
+            flush=True,
+        )
+
 
 def cvss_reward_fn(capec_ids, net):
     return evaluate_attack_cached(capec_cache, capec_ids, net)
@@ -128,9 +144,23 @@ def reward_fn(capec_ids, net):
     return cvss_reward_fn(capec_ids, net)
 
 
+if mod_env is not None:
+    n_generations = MODSIM_CONFIG.get("n_generations", CCA_CONFIG["n_generations"])
+    population_size = MODSIM_CONFIG.get("population_size", CCA_CONFIG["population_size"])
+else:
+    n_generations = CCA_CONFIG["n_generations"]
+    population_size = CCA_CONFIG["population_size"]
+n_generations = int(os.environ.get("CCA_GENERATIONS", n_generations))
+population_size = int(os.environ.get("CCA_POPULATION_SIZE", population_size))
+print(
+    f"running {CCA_CONFIG['n_runs']} runs x {n_generations} generations, "
+    f"population {population_size}",
+    flush=True,
+)
+
 args = SimpleNamespace(
-    n_generations=CCA_CONFIG["n_generations"],
-    population_size=CCA_CONFIG["population_size"],
+    n_generations=n_generations,
+    population_size=population_size,
     mutation_probability=CCA_CONFIG["mutation_probability"],
     crossover_probability=CCA_CONFIG["crossover_probability"],
     elite_size=CCA_CONFIG["elite_size"],

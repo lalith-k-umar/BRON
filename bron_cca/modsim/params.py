@@ -52,16 +52,39 @@ def combine_exploit_probabilities(probs: Iterable[float]) -> float:
     return 1.0 - remaining
 
 
+def strongest_exploit_probability(probs: Iterable[float]) -> float:
+    """p = max_c e_c: chance the attacker's best exploit on the host succeeds.
+
+    Does not saturate to 1 when a host matches dozens of CVEs (common for
+    version-less CPEs such as an OS with '-' as its version)."""
+    return max(probs, default=0.0)
+
+
+COMBINE_RULES = {
+    "max": strongest_exploit_probability,
+    "independent": combine_exploit_probabilities,
+}
+
+
 def host_susceptibility(
     network: HostNetwork,
     index: CveIndex,
     capec_ids: Sequence[str],
     patched_cpes: Sequence[str] = (),
+    combine: str = "max",
 ) -> np.ndarray:
-    """p_v(a, d) for every host v."""
+    """p_v(a, d) for every host v.
+
+    combine="max" (default) uses the strongest reachable CVE on the host;
+    combine="independent" uses 1 - prod(1 - e_c) over all reachable CVEs.
+    """
+    try:
+        rule = COMBINE_RULES[combine]
+    except KeyError:
+        raise ValueError(f"unknown combine rule {combine!r}; known: {sorted(COMBINE_RULES)}") from None
     patched = list(patched_cpes)
     values: List[float] = []
     for cpes in network.host_cpes:
         cves = index.exploitable_cves(capec_ids, cpes, patched)
-        values.append(combine_exploit_probabilities(cves.values()))
+        values.append(rule(cves.values()))
     return np.array(values, dtype=float)

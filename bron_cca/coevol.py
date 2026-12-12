@@ -8,6 +8,7 @@ from arango import ArangoClient
 from bron_cca.config import CCA_CONFIG, MODSIM_CONFIG
 from bron_cca.bron_client import (
     build_capec_cache,
+    cpe_has_version,
     display_capec_linked_artifacts,
     evaluate_attack_cached,
     find_highest_rewarding_capec,
@@ -52,7 +53,11 @@ capecs = [row["id"] for row in get_all_capecs(db)]
 print(f"loaded {len(capecs)} CAPECs", flush=True)
 
 print("sampling reachable CPEs...", flush=True)
-cpes = sample_reachable_cpes(db, n=20)
+cpes = sample_reachable_cpes(
+    db, n=20, prefer_versioned=MODSIM_CONFIG.get("prefer_versioned_cpes", False)
+)
+n_versioned = sum(1 for cpe in cpes if cpe_has_version(cpe))
+print(f"{n_versioned}/{len(cpes)} sampled CPEs name a concrete version", flush=True)
 if len(cpes) < 3:
     raise RuntimeError(
         f"Need at least 3 reachable CPEs for defender genomes, got {len(cpes)}"
@@ -101,7 +106,9 @@ else:
         delta=MODSIM_CONFIG["delta"],
         horizon=MODSIM_CONFIG["horizon"],
     )
-    mod_env = ModSimEnvironment(host_network, capec_cache, model)
+    mod_env = ModSimEnvironment(
+        host_network, capec_cache, model, combine=MODSIM_CONFIG.get("susceptibility", "max")
+    )
     environment_info = mod_env.describe()
     environment_info["name"] = env_name
     score_fn = mod_env.score

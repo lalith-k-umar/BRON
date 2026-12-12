@@ -30,14 +30,18 @@ class ModSimEnvironment:
         capec_cache: Mapping[str, Iterable[Mapping]],
         model: Optional[CompartmentModel] = None,
         score_scale: float = 10.0,
+        combine: str = "max",
     ):
         self.network = network
         self.index = CveIndex(capec_cache, score_scale=score_scale)
         self.model = model if model is not None else SIRModel()
+        self.combine = combine
         self._memo: Dict[Tuple[Tuple[str, ...], Tuple[str, ...]], float] = {}
 
     def susceptibility(self, capec_ids: Sequence[str], patched_cpes: Sequence[str] = ()) -> np.ndarray:
-        return host_susceptibility(self.network, self.index, capec_ids, patched_cpes)
+        return host_susceptibility(
+            self.network, self.index, capec_ids, patched_cpes, combine=self.combine
+        )
 
     def score(self, capec_ids: Sequence[str], patched_cpes: Sequence[str] = ()) -> float:
         key = (tuple(sorted(set(capec_ids))), tuple(sorted(set(patched_cpes))))
@@ -65,5 +69,6 @@ class ModSimEnvironment:
         return {
             "model": self.model.name,
             "params": self.model.params(),
+            "susceptibility": self.combine,
             "network": self.network.to_dict(),
         }

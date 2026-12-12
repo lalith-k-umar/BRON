@@ -64,10 +64,24 @@ def _edge_names(db: Any) -> Dict[str, str]:
     }
 
 
-def sample_reachable_cpes(db: Any, n: int = 20) -> List[str]:
-    """Return CPEs that sit on a CAPEC -> CWE -> CVE -> CPE path."""
+def cpe_has_version(cpe: str) -> bool:
+    """True if a CPE 2.3 string names a concrete version (not '-' or '*').
+
+    Version-less CPEs such as 'cpe:2.3:o:linux:linux_kernel:-:...' match a very
+    large number of CVEs and make every host running them trivially exploitable."""
+    parts = str(cpe).split(":")
+    if len(parts) < 6 or parts[0] != "cpe":
+        return True  # not a CPE 2.3 string; nothing to judge
+    return parts[5] not in ("", "-", "*")
+
+
+def sample_reachable_cpes(db: Any, n: int = 20, prefer_versioned: bool = False) -> List[str]:
+    """Return CPEs that sit on a CAPEC -> CWE -> CVE -> CPE path.
+
+    With prefer_versioned, CPEs that name a concrete version come first and
+    version-less ones only fill any remaining slots."""
     names = _edge_names(db)
-    fetch = max(int(n) * 25, 100)
+    fetch = max(int(n) * (250 if prefer_versioned else 25), 100)
     aql = f"""
     FOR capec IN {names['capec']}
       FOR cwe IN 1..1 OUTBOUND capec {names['capec_cwe']}
@@ -81,8 +95,8 @@ def sample_reachable_cpes(db: Any, n: int = 20) -> List[str]:
     for item in rows:
         if item not in seen:
             seen.append(item)
-        if len(seen) >= n:
-            break
+    if prefer_versioned:
+        seen = [c for c in seen if cpe_has_version(c)] + [c for c in seen if not cpe_has_version(c)]
     return seen[:n]
 
 

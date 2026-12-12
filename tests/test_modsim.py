@@ -146,3 +146,67 @@ def test_run_cca_with_modsim_environment():
 def test_run_cca_requires_a_fitness():
     with pytest.raises(ValueError):
         run_cca(1, 2, 0, 0, 0, 2, ["a", "b", "c"], ["x", "y", "z"])
+
+
+def test_max_rule_does_not_saturate_with_many_cves():
+    net = HostNetwork(["h0"], np.zeros((1, 1)), [["cpe:os"]], np.array([1.0]))
+    cache = {"CAPEC-X": [{"cve": f"CVE-{i}", "cpe": "cpe:os", "cvss": 5.0} for i in range(30)]}
+    index = CveIndex(cache)
+    assert host_susceptibility(net, index, ["CAPEC-X"]).tolist() == pytest.approx([0.5])
+    independent = host_susceptibility(net, index, ["CAPEC-X"], combine="independent")
+    assert independent[0] > 0.999
+    with pytest.raises(ValueError):
+        host_susceptibility(net, index, ["CAPEC-X"], combine="bogus")
+
+
+def test_environment_uses_combine_rule():
+    net = _line_network()
+    cache = {"CAPEC-A": [{"cve": "CVE-1", "cpe": "cpe:a", "cvss": 5.0}, {"cve": "CVE-9", "cpe": "cpe:a", "cvss": 5.0}]}
+    env_max = ModSimEnvironment(net, cache, SIRModel(horizon=5))
+    env_ind = ModSimEnvironment(net, cache, SIRModel(horizon=5), combine="independent")
+    assert env_max.susceptibility(["CAPEC-A"])[1] == pytest.approx(0.5)
+    assert env_ind.susceptibility(["CAPEC-A"])[1] == pytest.approx(0.75)
+    assert env_max.describe()["susceptibility"] == "max"
+
+
+def test_default_config_keeps_synthetic_network_near_threshold():
+    from bron_cca.config import MODSIM_CONFIG as cfg
+
+    net = HostNetwork.synthetic_enterprise(
+        [f"cpe:{i}" for i in range(20)],
+        n_workstations=cfg["n_workstations"],
+        n_subnets=cfg["n_subnets"],
+        n_servers=cfg["n_servers"],
+    )
+    # even with every host fully exploitable the outbreak ratio stays moderate
+    ratio = outbreak_ratio(net, np.ones(net.n_hosts), cfg["beta0"], cfg["delta"])
+    assert 1.0 < ratio < 6.0
+
+
+def test_cpe_has_version():
+    from bron_cca.bron_client import cpe_has_version
+
+    assert cpe_has_version("cpe:2.3:a:apache:struts:2.5.16:*:*:*:*:*:*:*")
+    assert not cpe_has_version("cpe:2.3:o:linux:linux_kernel:-:*:*:*:*:*:*:*")
+    assert not cpe_has_version("cpe:2.3:o:microsoft:windows:*:*:*:*:*:*:*:*")
+
+
+def test_sample_reachable_cpes_prefers_versioned():
+    from unittest.mock import MagicMock
+    from bron_cca.bron_client import sample_reachable_cpes
+
+    db = MagicMock()
+    db.collections.return_value = [
+        {"name": n} for n in ("capec", "cwe", "cve", "cpe", "capec_cwe", "cwe_cve", "cve_cpe")
+    ]
+    rows = [
+        "cpe:2.3:o:linux:linux_kernel:-:*:*:*:*:*:*:*",
+        "cpe:2.3:a:apache:struts:2.5.16:*:*:*:*:*:*:*",
+        "cpe:2.3:o:microsoft:windows:-:*:*:*:*:*:*:*",
+        "cpe:2.3:a:php:phpmyadmin:4.8.0:*:*:*:*:*:*:*",
+    ]
+    db.aql.execute.return_value = rows
+    picked = sample_reachable_cpes(db, n=3, prefer_versioned=True)
+    assert picked[:2] == [rows[1], rows[3]]
+    assert len(picked) == 3
+    assert sample_reachable_cpes(db, n=2) == rows[:2]

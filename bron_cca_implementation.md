@@ -341,15 +341,20 @@ mean-field SIR model of malware spreading over a host graph. BRON supplies its p
 - **Network** (`bron_cca/modsim/network.py`): hosts, adjacency `A`, CPEs per host, asset values `w_v`,
   entry host `s`. Default is a synthetic enterprise (16 workstations in 3 subnets, 4 servers worth 5x);
   set `CCA_NETWORK_JSON` to load your own (`HostNetwork.save_json` shows the format).
-- **Susceptibility** (`modsim/params.py`): `p_v = 1 - prod(1 - CVSS_c / 10)` over CVEs reachable from the
-  attacker's CAPECs (CAPEC -> CWE -> CVE) that affect an unpatched CPE on host `v`.
+- **Susceptibility** (`modsim/params.py`): `p_v = max_c CVSS_c / 10` over CVEs reachable from the
+  attacker's CAPECs (CAPEC -> CWE -> CVE) that affect an unpatched CPE on host `v` (the strongest exploit).
+  `MODSIM_CONFIG["susceptibility"] = "independent"` uses `1 - prod(1 - CVSS_c / 10)` instead, which saturates
+  to 1 on hosts with many CVEs.
+- **CPE sampling**: `prefer_versioned_cpes` puts CPEs with a concrete version first; version-less CPEs
+  (e.g. `linux_kernel:-`) match so many CVEs that any attacker reaching them wins.
 - **Spread** (`modsim/models.py`):
   `x_v(t+1) = x_v + (1 - x_v - r_v) * [1 - prod_u (1 - beta0 * A_uv * p_v * x_u)] - delta * x_v`,
   `r_v(t+1) = r_v + delta * x_v`, starting from `x_s(0) = 1`.
 - **Score**: `J = sum_v w_v * (x_v(T) + r_v(T))`. Attacker maximizes, defender minimizes.
 - **Diagnostic**: `beta0 * lambda_max(A diag(p)) / delta` per generation (`mean_outbreak_ratio`); above 1 the
   infection tends to spread. Shown on the dashboard's right axis.
-- **Config**: `MODSIM_CONFIG` in `bron_cca/config.py` (`beta0`, `delta`, `horizon`, network sizes).
+- **Config**: `MODSIM_CONFIG` in `bron_cca/config.py` (`beta0` = 0.1, `delta` = 0.2, `horizon`, network sizes).
+  `CCA_CONFIG["n_runs"]` = 5 so the reward plot is a mean with a min-max band.
   `CCA_ENV=cvss` restores the original CVSS-sum fitness.
 - **Extending to other malware types**: subclass `CompartmentModel` (e.g. SIS for botnets, SEIR for APT
   dwell time, an Encrypted state for ransomware) and register it in `MODEL_REGISTRY`; `CCA_ENV=<name>`
